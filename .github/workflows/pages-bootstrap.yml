@@ -4,6 +4,7 @@ on:
     branches: [gh-pages]
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -11,26 +12,27 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.event.before == '1f29151b82ce47945a03d4c11f85818cb711fb83'
+    if: github.event.before == 'c1ae48024ab9bd282fcc89f93554c018637f02f9'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check out the exact pending publication
+      - name: Check out the exact pending TISI publication
         uses: actions/checkout@v4
         with:
-          ref: 1f29151b82ce47945a03d4c11f85818cb711fb83
+          ref: f6756d0d284ea82a5f37e2eca3adb25e62cf4af2
           persist-credentials: false
-      - name: Verify pending publication assets
+      - name: Verify pending publication assets and main ref
         run: |
-          test "$(git rev-parse HEAD)" = 1f29151b82ce47945a03d4c11f85818cb711fb83
+          test "$(git rev-parse HEAD)" = f6756d0d284ea82a5f37e2eca3adb25e62cf4af2
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = f6756d0d284ea82a5f37e2eca3adb25e62cf4af2
           sha256sum --check <<'CHECKSUMS'
-          10c480c4ee96fb31de2d744e82b131b751fd1642c1e4955024c1f1602a5a2e68  archive.html
-          5b13d423edf11da0aaecd11e0d8f59ea938e50cd955e15fd3d537c2f70291432  data/current.json
-          03971881a22a57122df6c614f7b120c491445a9f19bbfefbcf6ebd1dccec5c41  data/index.json
-          b8e09c5027066bc573901f90eeebe9176d80b3bd7419faa8adf24363b80af1ef  index.html
-          e775e9f9a5e48bba2a58ed21c2cd6f36f82c391c7d101d2f9e0eb2d9c67f94f1  preliminary.html
+          cdf405e549348d424d61ce20c6f862890119a18248fc7d17f127b60ea5b77ef4  archive.html
+          ac573b6f87dc27d123d96747499b8fa02502a3a8bb6e683844849323ec9a64e9  data/current.json
+          8370c331aca148a3c9b74c186fb6d0ae3ecc5f425fef4201a217390774a536ce  data/index.json
+          a6a78c18edf5d8afb23ade3e562de18bdd53ecce0e4a825ec616b0d37d280927  index.html
+          04d479e3ffdbf9e577f72a417d4f841cd10c241b6efaf10a5bdafa5feadc6aa9  preliminary.html
           CHECKSUMS
       - name: Configure Pages
         uses: actions/configure-pages@v5
@@ -38,6 +40,24 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: .
+      - name: Wait for the unique Pages artifact to be visible
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 20); do
+            if count="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=github-pages" --jq '.total_count')"; then
+              if [ "$count" = "1" ]; then
+                exit 0
+              fi
+              if [ "$count" != "0" ]; then
+                echo "::error::Expected one github-pages artifact, found $count"
+                exit 1
+              fi
+            fi
+            sleep 2
+          done
+          echo "::error::The github-pages artifact did not become visible after 40 seconds"
+          exit 1
       - name: Deploy Pages
         id: deployment
         uses: actions/deploy-pages@v4
