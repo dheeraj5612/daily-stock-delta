@@ -12,27 +12,27 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: github.event.before == 'c1ae48024ab9bd282fcc89f93554c018637f02f9'
+    if: github.event.before == '5b4cb6a183ecc19fde78932b35e646c799ea4e8b'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check out the exact pending TISI publication
+      - name: Check out the exact pending FBU publication
         uses: actions/checkout@v4
         with:
-          ref: f6756d0d284ea82a5f37e2eca3adb25e62cf4af2
+          ref: 252ab46971b6b43f102a5141669d010c6dc0ddd9
           persist-credentials: false
       - name: Verify pending publication assets and main ref
         run: |
-          test "$(git rev-parse HEAD)" = f6756d0d284ea82a5f37e2eca3adb25e62cf4af2
-          test "$(git ls-remote origin refs/heads/main | cut -f1)" = f6756d0d284ea82a5f37e2eca3adb25e62cf4af2
+          test "$(git rev-parse HEAD)" = 252ab46971b6b43f102a5141669d010c6dc0ddd9
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = 252ab46971b6b43f102a5141669d010c6dc0ddd9
           sha256sum --check <<'CHECKSUMS'
-          cdf405e549348d424d61ce20c6f862890119a18248fc7d17f127b60ea5b77ef4  archive.html
+          cf5e311dfdef58972564609932941d405e61b7d5b0087c711a8d1590f4b95d23  archive.html
           ac573b6f87dc27d123d96747499b8fa02502a3a8bb6e683844849323ec9a64e9  data/current.json
           8370c331aca148a3c9b74c186fb6d0ae3ecc5f425fef4201a217390774a536ce  data/index.json
-          a6a78c18edf5d8afb23ade3e562de18bdd53ecce0e4a825ec616b0d37d280927  index.html
-          04d479e3ffdbf9e577f72a417d4f841cd10c241b6efaf10a5bdafa5feadc6aa9  preliminary.html
+          ea40d80b5acc94d69e7b07efaf1c865ad3d7d0c2744aaa292a5eb7331c54ba95  index.html
+          8b56abc9e3893479f50034e9234af8a598cedb5365b2b6130dc255b9c34e57ce  preliminary.html
           CHECKSUMS
       - name: Configure Pages
         uses: actions/configure-pages@v5
