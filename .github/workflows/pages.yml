@@ -9,15 +9,50 @@ on:
     branches: [main]
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
   group: pages-static-site-deploy
   cancel-in-progress: false
 jobs:
-  deploy:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.id == 41809403391
+  # Upload must finish in a prior job so artifact metadata is visible to deploy-pages.
+  build:
+    if: github.event_name != 'workflow_run' || format('{0}', github.event.workflow_run.id) == '41809403391'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      pages_artifact_name: ${{ steps.artifact-name.outputs.value }}
+    steps:
+      - name: Check out intended commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm the commit is still current on main
+        run: |
+          actual="$(git ls-remote origin refs/heads/main | cut -f1)"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$actual" = "$GITHUB_SHA"
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      # Prior run attempts leave artifacts in the run; use a fresh name per attempt.
+      - name: Name this attempt's Pages artifact
+        id: artifact-name
+        run: echo "value=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+      - name: Upload static site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          name: ${{ steps.artifact-name.outputs.value }}
+          path: .
+          retention-days: 7
+
+  deploy:
+    if: github.event_name != 'workflow_run' || format('{0}', github.event.workflow_run.id) == '41809403391'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -31,12 +66,13 @@ jobs:
           actual="$(git ls-remote origin refs/heads/main | cut -f1)"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$actual" = "$GITHUB_SHA"
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-      - name: Upload static site artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Confirm the named Pages artifact can be downloaded
+        uses: actions/download-artifact@v4
         with:
-          path: .
+          name: ${{ needs.build.outputs.pages_artifact_name }}
+          path: ${{ runner.temp }}/pages-artifact-verification
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.build.outputs.pages_artifact_name }}
