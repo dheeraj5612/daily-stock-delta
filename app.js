@@ -22,6 +22,7 @@ if(cardAnchors.has(e.security_id))article.id=cardAnchors.get(e.security_id);
 const identity=node('div',undefined,'identity');
 const display=presentation(e);
 identity.append(node('h3',display.company),node('span',e.ticker,'ticker'));
+if(e.security_id)identity.append(watchButton(e));
 if(display.native)identity.append(node('span',display.native,'native-company'));
 if(typeof e.status==='string'&&e.status.trim())identity.append(node('span',e.status,'research-status'));
 article.append(identity,node('p',metricText(e.thesis),'thesis'));
@@ -36,16 +37,64 @@ const sources=node('div',undefined,'sources');for(const source of e.sources||[])
 if(details.children.length>1)article.append(details);
 return article;
 }
+const watchKey='daily-stock-delta-watchlist';
+let watched=new Set();
+try{const saved=JSON.parse(localStorage.getItem(watchKey));if(Array.isArray(saved))watched=new Set(saved.filter(id=>typeof id==='string'));}catch{}
+let sortMode='edition';
+let watchedOnly=false;
+function arrange(rows,mode,only,ids){
+const list=only?rows.filter(e=>ids.has(e.security_id)):[...rows];
+const name=e=>String(presentation(e).company);
+if(mode==='company')return list.sort((a,b)=>name(a).localeCompare(name(b)));
+if(mode==='ticker')return list.sort((a,b)=>String(a.ticker).localeCompare(String(b.ticker),'en',{numeric:true}));
+return list.sort((a,b)=>a.rank-b.rank);
+}
+function toCSV(rows){
+const cell=value=>{let s=String(value??'');if(/^[=+\-@\t\r]/.test(s))s=`'${s}`;return `"${s.replace(/"/g,'""')}"`;};
+return [['Ticker','Company','Thesis','Catalyst','Risk','Sources'].map(cell).join(','),...rows.map(e=>[e.ticker,presentation(e).company,e.thesis,e.catalyst,e.risk,(e.sources||[]).map(s=>s.url).join(' ')].map(cell).join(','))].join('\r\n');
+}
+function visibleRows(){
+const q=$('search').value.trim().toLowerCase();
+const matches=(snapshot?.equities||[]).filter(e=>{const display=presentation(e);return [e.ticker,e.company,display.company,display.native,e.thesis,display.investmentThesis].some(v=>String(v||'').toLowerCase().includes(q));});
+return arrange(matches,sortMode,watchedOnly,watched);
+}
+function watchButton(e){
+const button=node('button',undefined,'watch');button.type='button';button.dataset.watch=e.security_id;
+const paint=()=>{const on=watched.has(e.security_id);button.textContent=on?'\u2605 Watching':'\u2606 Watch';button.setAttribute('aria-pressed',String(on));button.setAttribute('aria-label',`${on?'Stop watching':'Watch'} ${presentation(e).company}`);};
+button.addEventListener('click',()=>{
+if(!watched.delete(e.security_id))watched.add(e.security_id);
+try{localStorage.setItem(watchKey,JSON.stringify([...watched]));}catch{}
+if(watchedOnly)render();else paint();
+});
+paint();return button;
+}
+function toolbar(){
+if($('list-tools')||!$('ideas').before)return;
+const bar=node('div',undefined,'list-tools');bar.id='list-tools';
+const sortLabel=node('label','Sort ');const select=node('select');
+for(const [value,text] of [['edition','Edition order'],['company','Company'],['ticker','Ticker']]){const option=node('option',text);option.value=value;select.append(option);}
+select.addEventListener('change',()=>{sortMode=select.value;render();});
+sortLabel.append(select);
+const toggle=(text,run)=>{const button=node('button',text);button.type='button';button.addEventListener('click',()=>run(button));return button;};
+const only=toggle('Watchlist only',button=>{watchedOnly=!watchedOnly;button.setAttribute('aria-pressed',String(watchedOnly));render();});
+only.setAttribute('aria-pressed','false');
+const expand=toggle('Expand all',button=>{const open=button.textContent==='Expand all';for(const d of $('ideas').querySelectorAll('details'))d.open=open;button.textContent=open?'Collapse all':'Expand all';});
+const csv=toggle('Export CSV',()=>{const url=URL.createObjectURL(new Blob([toCSV(visibleRows())],{type:'text/csv;charset=utf-8'}));const a=node('a');a.href=url;a.download=`daily-stock-delta-${snapshot.date||'latest'}.csv`;a.click();URL.revokeObjectURL(url);});
+const print=toggle('Print',()=>window.print());
+bar.append(sortLabel,only,expand,csv,print);
+$('ideas').before(bar);
+}
 function render(){
 if(!snapshot)return;
+toolbar();
 const q=$('search').value.trim().toLowerCase();
 const all=snapshot?.equities||[];
-const rows=all.filter(e=>{const display=presentation(e);return [e.ticker,e.company,display.company,display.native,e.thesis,display.investmentThesis].some(v=>String(v||'').toLowerCase().includes(q));}).sort((a,b)=>a.rank-b.rank);
+const rows=visibleRows();
 const expanded=new Set([...$('ideas').querySelectorAll('.idea')].filter(element=>element.querySelector('details[open]')).map(element=>element.dataset.securityId));
 const cards=rows.map(card);
 for(const element of cards){if(expanded.has(element.dataset.securityId)){const details=element.querySelector('details');if(details)details.open=true;}}
 $('ideas').replaceChildren(...cards);
-if(!rows.length)$('ideas').append(node('p',q?'No names match your search.':'No names in this edition.','empty'));
+if(!rows.length)$('ideas').append(node('p',watchedOnly?'No watched names match. Turn off Watchlist only to see the edition.':q?'No names match your search.':'No names in this edition.','empty'));
 $('shown').textContent=`${rows.length} of ${all.length} names`;
 }
 function renderCoverage(data){
@@ -128,3 +177,9 @@ wrapper.append(label,select);$('share').before(wrapper);
 await load(date,editorialRequest);
 })();
 $('search').addEventListener('input',render);
+// "/" jumps to search, Escape clears it.
+document.addEventListener?.('keydown',event=>{
+const box=$('search');
+if(event.key==='/'&&!/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName||'')){event.preventDefault();box.focus();}
+else if(event.key==='Escape'&&document.activeElement===box){box.value='';render();}
+});

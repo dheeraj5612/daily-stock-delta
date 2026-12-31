@@ -96,3 +96,11 @@ input{font-size:16px;min-height:38px}
 .archive-action{font-size:10px}
 }
 @media(max-width:360px){.brand{font-size:9px;letter-spacing:0;gap:5px}.mark{width:22px;height:22px}nav{gap:7px;font-size:10px}}
+
+.list-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 0 8px}
+.list-tools label{display:flex;align-items:center;gap:6px;margin:0}
+.list-tools button,.list-tools select,.watch{font:inherit;font-size:11px;color:var(--ink);background:var(--panel);border:1px solid var(--control-line);border-radius:6px;padding:5px 9px;min-height:30px;cursor:pointer}
+.list-tools button[aria-pressed="true"],.watch[aria-pressed="true"]{color:var(--paper);background:var(--green);border-color:var(--green)}
+.watch{margin-left:auto}
+.list-tools select:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+@media print{.toolbar,.list-tools,.watch,.edition a,.edition-picker,nav{display:none!important}body{background:#fff;color:#000}.idea{break-inside:avoid}}
